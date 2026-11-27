@@ -170,6 +170,9 @@ $("regBtn").addEventListener("click", async () => {
     } else if (j.error === "already_registered") {
       showResult(false, "<span class='big'>Already registered</span><br>This wallet is already on the list.");
       $("regForm").style.display = "none";
+    } else if (j.error === "username_taken") {
+      showResult(false, "<span class='big'>Username already used</span><br>This X username is already registered with another wallet.");
+      $("regForm").style.display = "none";
     } else if (j.error === "quota_full") {
       showResult(false, "<span class='big'>Registration full</span><br>All " + CONFIG.quota + " spots are taken.");
       $("regForm").style.display = "none";

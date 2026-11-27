@@ -61,9 +61,12 @@ function doPost(e) {
     var sh = sheet_();
     var rows = sh.getDataRange().getValues();
     var count = rows.length - 1;
+    var norm = function (s) { return String(s || "").trim().toLowerCase().replace(/^@+/, ""); };
     for (var i = 1; i < rows.length; i++) {
       if (String(rows[i][1]).toLowerCase() === wallet.toLowerCase())
         return json_({ ok: false, error: "already_registered", number: rows[i][0] });
+      if (norm(rows[i][2]) === norm(username))
+        return json_({ ok: false, error: "username_taken", number: rows[i][0] });
     }
     if (count >= QUOTA) return json_({ ok: false, error: "quota_full" });
 
