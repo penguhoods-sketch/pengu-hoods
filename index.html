@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spot GTD — Guaranteed Spot Registration</title>
+<style>
+  :root{
+    --bg:#0b0e13; --card:#12161d; --line:#232a35; --text:#e8ecf1; --muted:#9aa5b1;
+    --accent:#4da3ff; --ok:#2fbf71; --bad:#e5534b;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; min-height:100vh; display:flex; justify-content:center; padding:32px 16px 48px;}
+  .wrap{width:100%; max-width:520px;}
+  header{text-align:center; margin-bottom:28px;}
+  header .mark{font-size:40px;}
+  h1{font-size:30px; letter-spacing:2px; font-weight:800; margin-top:6px;}
+  header p{color:var(--muted); margin-top:6px; font-size:14px;}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; margin-bottom:16px;}
+  .card h2{font-size:13px; letter-spacing:1.5px; text-transform:uppercase; color:var(--muted); margin-bottom:12px;}
+  .req{font-size:16px; line-height:1.5;}
+  .req b{color:var(--accent);}
+  .bar{height:10px; background:#1b212b; border-radius:99px; overflow:hidden; margin:12px 0 8px;}
+  .bar > div{height:100%; background:var(--accent); width:0%; transition:width .4s;}
+  .spots{font-size:14px; color:var(--muted); display:flex; justify-content:space-between;}
+  label{display:block; font-size:13px; color:var(--muted); margin:14px 0 6px;}
+  input{width:100%; background:#0d1117; border:1px solid var(--line); border-radius:10px; color:var(--text); padding:13px 14px; font-size:15px; outline:none;}
+  input:focus{border-color:var(--accent);}
+  button{width:100%; margin-top:14px; background:var(--accent); color:#fff; border:none; border-radius:10px; padding:14px; font-size:16px; font-weight:700; cursor:pointer;}
+  button:disabled{opacity:.45; cursor:not-allowed;}
+  button.ghost{background:transparent; border:1px solid var(--line); color:var(--text);}
+  .result{display:none; border-radius:12px; padding:16px; margin-top:16px; font-size:15px; line-height:1.5;}
+  .result.ok{display:block; background:rgba(47,191,113,.12); border:1px solid var(--ok);}
+  .result.bad{display:block; background:rgba(229,83,75,.10); border:1px solid var(--bad);}
+  .result .big{font-size:18px; font-weight:800;}
+  #regForm{display:none;}
+  .note{font-size:13px; color:var(--muted); text-align:center; margin-top:10px; line-height:1.6;}
+  .queue{font-size:34px; font-weight:800; color:var(--ok); text-align:center;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="mark">🐧</div>
+    <h1>SPOT GTD</h1>
+    <p>Guaranteed spot registration — first come, first served.</p>
+  </header>
+
+  <div class="card">
+    <h2>Requirement</h2>
+    <p class="req">Hold at least <b><span id="minBal">1</span> <span id="colName">Pengu Hoods</span> NFT</b> on <b>Robinhood Chain</b> in the wallet you register.</p>
+    <div class="bar"><div id="barFill"></div></div>
+    <div class="spots"><span id="spotsText">Loading spots…</span><span id="spotsState"></span></div>
+  </div>
+
+  <div class="card">
+    <h2>Check &amp; Register</h2>
+    <label for="wallet">Wallet address</label>
+    <input id="wallet" type="text" placeholder="0x…" autocomplete="off" spellcheck="false">
+    <button id="checkBtn">Check Eligibility</button>
+    <div id="result" class="result"></div>
+
+    <div id="regForm">
+      <label for="username">X (Twitter) username</label>
+      <input id="username" type="text" placeholder="@yourhandle" autocomplete="off" spellcheck="false">
+      <button id="regBtn">Register Now</button>
+    </div>
+    <div id="success" class="result ok" style="display:none;">
+      <div class="big">✅ You're in!</div>
+      <p>Your queue number:</p>
+      <div class="queue" id="queueNum"></div>
+      <p>Keep your NFT in this wallet until the mint. See you there.</p>
+    </div>
+  </div>
+
+  <p class="note">Read-only check — no wallet connection, no signature, no transaction.<br>Your NFT balance is read directly from the blockchain.</p>
+</div>
+
+<script>
+/* ============ CONFIG — edit these values ============ */
+const CONFIG = {
+  collectionName: "Pengu Hoods",
+  contract: "0x9c62f1beE43D9Fe9811D40eB332E82ce753d0f33", // NFT contract on Robinhood Chain
+  rpc: "https://rpc.mainnet.chain.robinhood.com",
+  minBalance: 1,
+  quota: 100,
+  appsScriptUrl: "" // paste your Google Apps Script Web App URL here
+};
+/* ==================================================== */
+
+const $ = id => document.getElementById(id);
+$("minBal").textContent = CONFIG.minBalance;
+$("colName").textContent = CONFIG.collectionName;
+let checkedWallet = null, checkedBalance = 0;
+
+function setSpots(count){
+  const pct = Math.min(100, Math.round(count / CONFIG.quota * 100));
+  $("barFill").style.width = pct + "%";
+  $("spotsText").textContent = count + " / " + CONFIG.quota + " spots claimed";
+  if (count >= CONFIG.quota){
+    $("spotsState").textContent = "FULL — registration closed";
+    $("checkBtn").disabled = true; $("regBtn").disabled = true;
+  } else {
+    $("spotsState").textContent = "Open";
+  }
+}
+setSpots(0);
+
+async function loadState(){
+  if (!CONFIG.appsScriptUrl) { $("spotsText").textContent = "0 / " + CONFIG.quota + " spots"; $("spotsState").textContent = "Open"; return; }
+  try {
+    const r = await fetch(CONFIG.appsScriptUrl + "?action=state");
+    const j = await r.json();
+    if (typeof j.count === "number") setSpots(j.count);
+  } catch(e){ /* keep defaults */ }
+}
+loadState();
+
+async function balanceOf(wallet){
+  const data = "0x70a08231" + wallet.replace(/^0x/i,"").padStart(64,"0");
+  const r = await fetch(CONFIG.rpc, { method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({jsonrpc:"2.0", id:1, method:"eth_call", params:[{to:CONFIG.contract, data:data}, "latest"]}) });
+  const j = await r.json();
+  if (!j.result) throw new Error("RPC error");
+  return parseInt(j.result, 16);
+}
+
+function showResult(ok, html){
+  const el = $("result");
+  el.className = "result " + (ok ? "ok" : "bad");
+  el.innerHTML = html;
+}
+
+$("checkBtn").addEventListener("click", async () => {
+  const w = $("wallet").value.trim();
+  $("regForm").style.display = "none"; $("success").style.display = "none";
+  if (!/^0x[0-9a-fA-F]{40}$/.test(w)) { showResult(false, "<span class='big'>Invalid address</span><br>Please paste a valid 0x wallet address."); return; }
+  $("checkBtn").disabled = true; $("checkBtn").textContent = "Checking on-chain…";
+  try {
+    const bal = await balanceOf(w);
+    checkedWallet = w; checkedBalance = bal;
+    if (bal >= CONFIG.minBalance) {
+      showResult(true, "<span class='big'>✅ Eligible</span><br>This wallet holds <b>" + bal + " " + CONFIG.collectionName + "</b> NFT" + (bal === 1 ? "" : "s") + ". You can register below.");
+      $("regForm").style.display = "block";
+      if (!CONFIG.appsScriptUrl) $("regBtn").disabled = true;
+    } else {
+      showResult(false, "<span class='big'>❌ Not eligible</span><br>This wallet holds <b>0 " + CONFIG.collectionName + "</b> NFTs on Robinhood Chain. Hold at least " + CONFIG.minBalance + " to register.");
+    }
+  } catch(e) {
+    showResult(false, "<span class='big'>Check failed</span><br>The chain could not be read. Please try again in a moment.");
+  }
+  $("checkBtn").disabled = false; $("checkBtn").textContent = "Check Eligibility";
+});
+
+$("regBtn").addEventListener("click", async () => {
+  const username = $("username").value.trim();
+  if (!checkedWallet) return;
+  if (!username) { alert("Please fill in your X username."); return; }
+  if (!CONFIG.appsScriptUrl) { alert("Registration backend is not connected yet."); return; }
+  $("regBtn").disabled = true; $("regBtn").textContent = "Registering…";
+  try {
+    const r = await fetch(CONFIG.appsScriptUrl, { method:"POST", headers:{"Content-Type":"text/plain"},
+      body: JSON.stringify({ wallet: checkedWallet, username: username }) });
+    const j = await r.json();
+    if (j.ok) {
+      $("regForm").style.display = "none"; $("result").style.display = "none";
+      $("queueNum").textContent = "#" + j.number;
+      $("success").style.display = "block";
+      loadState();
+    } else if (j.error === "already_registered") {
+      showResult(false, "<span class='big'>Already registered</span><br>This wallet is already on the list.");
+      $("regForm").style.display = "none";
+    } else if (j.error === "quota_full") {
+      showResult(false, "<span class='big'>Registration full</span><br>All " + CONFIG.quota + " spots are taken.");
+      $("regForm").style.display = "none";
+    } else if (j.error === "not_eligible") {
+      showResult(false, "<span class='big'>❌ Not eligible</span><br>The re-check found this wallet no longer holds the required NFT.");
+      $("regForm").style.display = "none";
+    } else {
+      showResult(false, "<span class='big'>Registration failed</span><br>Please try again.");
+    }
+  } catch(e) {
+    showResult(false, "<span class='big'>Registration failed</span><br>Network error — please try again.");
+  }
+  $("regBtn").disabled = false; $("regBtn").textContent = "Register Now";
+});
+</script>
+</body>
+</html>
