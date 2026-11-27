@@ -14,10 +14,12 @@
 // ===== CONFIG — keep in sync with index.html =====
 var QUOTA_GTD = 500;
 var QUOTA_FCFS = 500;
+var SPREADSHEET_ID = "1Oubkjs9C-vRlBBHb9ajAAmoe9a6VbF5W-gRqj8aeT_E"; // "Spot GTD — Registrations"
 // ==================================================
 
 function sheet_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) ss = SpreadsheetApp.openById(SPREADSHEET_ID); // standalone project fallback
   var sh = ss.getSheetByName("Registrations");
   var headers = ["No", "List", "Wallet", "X Username", "Time (WIB)"];
   if (!sh) {
