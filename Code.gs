@@ -3,38 +3,31 @@
  * Paste this whole file into your Google Sheet's Apps Script editor,
  * then Deploy > New deployment > Web app (Execute as: Me, Access: Anyone).
  * Registrations land in a sheet tab named "Registrations".
+ *
+ * Rules: no NFT holding required. Registrants must complete 3 tasks
+ * (follow, like the pinned post, comment). One entry per wallet and
+ * one entry per X username — duplicates are rejected.
  */
 
-// ===== CONFIG — keep these in sync with index.html =====
-var CONTRACT = "0x9c62f1beE43D9Fe9811D40eB332E82ce753d0f33"; // NFT contract, Robinhood Chain
-var RPC = "https://rpc.mainnet.chain.robinhood.com";
-var MIN_BALANCE = 1;
+// ===== CONFIG — keep in sync with index.html =====
 var QUOTA = 100;
-// ========================================================
+// ==================================================
 
 function sheet_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName("Registrations");
+  var headers = ["No", "Wallet", "X Username", "Time (WIB)"];
   if (!sh) {
     sh = ss.insertSheet("Registrations");
-    sh.appendRow(["No", "Wallet", "X Username", "NFT Balance", "Time (WIB)"]);
+    sh.appendRow(headers);
+    return sh;
+  }
+  // Normalize an older header layout (e.g. one with an "NFT Balance" column)
+  // while the sheet still holds no registrations.
+  if (sh.getLastRow() <= 1) {
+    sh.getRange(1, 1, 1, 5).setValues([["No", "Wallet", "X Username", "Time (WIB)", ""]]);
   }
   return sh;
-}
-
-function balanceOf_(wallet) {
-  var data = "0x70a08231" + wallet.replace(/^0x/i, "").toLowerCase();
-  while (data.length < 74) data = data.slice(0, 10) + "0" + data.slice(10);
-  var res = UrlFetchApp.fetch(RPC, {
-    method: "post",
-    contentType: "application/json",
-    payload: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call",
-      params: [{ to: CONTRACT, data: data }, "latest"] }),
-    muteHttpExceptions: true
-  });
-  var j = JSON.parse(res.getContentText());
-  if (!j.result) throw new Error("RPC error");
-  return parseInt(j.result, 16);
 }
 
 function json_(obj) {
@@ -55,8 +48,11 @@ function doPost(e) {
     var body = JSON.parse(e.postData.contents);
     var wallet = String(body.wallet || "").trim();
     var username = String(body.username || "").trim();
+    var tasks = body.tasks || {};
     if (!/^0x[0-9a-fA-F]{40}$/.test(wallet)) return json_({ ok: false, error: "invalid_address" });
     if (!username) return json_({ ok: false, error: "no_username" });
+    if (!(tasks.follow && tasks.like && tasks.comment))
+      return json_({ ok: false, error: "tasks_incomplete" });
 
     var sh = sheet_();
     var rows = sh.getDataRange().getValues();
@@ -70,14 +66,10 @@ function doPost(e) {
     }
     if (count >= QUOTA) return json_({ ok: false, error: "quota_full" });
 
-    var bal;
-    try { bal = balanceOf_(wallet); } catch (err) { return json_({ ok: false, error: "rpc_error" }); }
-    if (bal < MIN_BALANCE) return json_({ ok: false, error: "not_eligible", balance: bal });
-
     var num = count + 1;
     var time = Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyy-MM-dd HH:mm:ss");
-    sh.appendRow([num, wallet, username, bal, time]);
-    return json_({ ok: true, number: num, balance: bal });
+    sh.appendRow([num, wallet, username, time]);
+    return json_({ ok: true, number: num });
   } catch (err) {
     return json_({ ok: false, error: "server_error" });
   } finally {
