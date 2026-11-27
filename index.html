@@ -72,8 +72,12 @@
 
   <div class="card">
     <h2>Register</h2>
-    <div class="bar"><div id="barFill"></div></div>
-    <div class="spots"><span id="spotsText">Loading spots…</span><span id="spotsState"></span></div>
+    <p class="progress" style="margin:0 0 10px;">500 GTD spots — once GTD is full, registrations flow into the 500 FCFS list below it.</p>
+    <div class="spots"><span>GTD list</span><span id="gtdText">Loading…</span></div>
+    <div class="bar"><div id="barGtd"></div></div>
+    <div class="spots"><span>FCFS list</span><span id="fcfsText">Loading…</span></div>
+    <div class="bar"><div id="barFcfs"></div></div>
+    <p class="progress" id="spotsState"></p>
     <label for="username">X (Twitter) username</label>
     <input id="username" type="text" placeholder="@yourhandle" autocomplete="off" spellcheck="false">
     <label for="wallet">Wallet address (for the GTD mint)</label>
@@ -81,7 +85,7 @@
     <button id="regBtn" disabled>Register Now</button>
     <div id="result" class="result"></div>
     <div id="success" class="result ok" style="display:none;">
-      <div class="big">✅ You're on the GTD list!</div>
+      <div class="big" id="successTitle">✅ You're on the list!</div>
       <p>Your queue number:</p>
       <div class="queue" id="queueNum"></div>
       <p>One wallet + one X username per person. See you at the mint.</p>
@@ -98,7 +102,8 @@ const CONFIG = {
   xHandle: "penguhoods",
   profileUrl: "https://x.com/penguhoods",
   pinnedUrl: "https://x.com/penguhoods/status/2126034027442540789", // exact pinned-post URL if you have one; empty = profile page
-  quota: 100,
+  quotaGtd: 500,
+  quotaFcfs: 500,
   appsScriptUrl: "" // paste your Google Apps Script Web App URL here
 };
 /* ==================================================== */
@@ -121,32 +126,39 @@ document.querySelectorAll("button.done").forEach(btn => {
 });
 
 function tasksDone(){ return Object.values(tasks).filter(Boolean).length; }
+let regClosed = false;
 function refreshGate(){
   const n = tasksDone();
   $("taskProgress").textContent = n + " / 3 tasks done" + (n === 3 ? " — registration unlocked." : " — finish all 3 to unlock registration.");
-  $("regBtn").disabled = n !== 3;
+  $("regBtn").disabled = n !== 3 || regClosed;
 }
 refreshGate();
 
-function setSpots(count){
-  const pct = Math.min(100, Math.round(count / CONFIG.quota * 100));
-  $("barFill").style.width = pct + "%";
-  $("spotsText").textContent = count + " / " + CONFIG.quota + " spots claimed";
-  if (count >= CONFIG.quota){
-    $("spotsState").textContent = "FULL — registration closed";
-    $("regBtn").disabled = true;
+function setSpots(gtd, fcfs){
+  $("barGtd").style.width = Math.min(100, Math.round(gtd / CONFIG.quotaGtd * 100)) + "%";
+  $("gtdText").textContent = gtd + " / " + CONFIG.quotaGtd + " claimed";
+  $("barFcfs").style.width = Math.min(100, Math.round(fcfs / CONFIG.quotaFcfs * 100)) + "%";
+  $("fcfsText").textContent = fcfs + " / " + CONFIG.quotaFcfs + " claimed";
+  if (gtd >= CONFIG.quotaGtd && fcfs >= CONFIG.quotaFcfs){
+    regClosed = true;
+    $("spotsState").textContent = "FULL — all 1,000 spots taken, registration closed.";
+  } else if (gtd >= CONFIG.quotaGtd){
+    regClosed = false;
+    $("spotsState").textContent = "GTD is full — you are now registering for the FCFS list.";
   } else {
-    $("spotsState").textContent = "Open";
+    regClosed = false;
+    $("spotsState").textContent = "Open — registering for the GTD list.";
   }
+  refreshGate();
 }
-setSpots(0);
+setSpots(0, 0);
 
 async function loadState(){
-  if (!CONFIG.appsScriptUrl) { $("spotsText").textContent = "0 / " + CONFIG.quota + " spots"; $("spotsState").textContent = "Open"; return; }
+  if (!CONFIG.appsScriptUrl) return;
   try {
     const r = await fetch(CONFIG.appsScriptUrl + "?action=state");
     const j = await r.json();
-    if (typeof j.count === "number") setSpots(j.count);
+    if (typeof j.gtd === "number") setSpots(j.gtd, j.fcfs || 0);
   } catch(e){ /* keep defaults */ }
 }
 loadState();
@@ -172,15 +184,16 @@ $("regBtn").addEventListener("click", async () => {
     const j = await r.json();
     if (j.ok) {
       $("result").style.display = "none";
-      $("queueNum").textContent = "#" + j.number;
+      $("successTitle").textContent = j.list === "FCFS" ? "✅ You're on the FCFS list!" : "✅ You're on the GTD list!";
+      $("queueNum").textContent = (j.list || "GTD") + " #" + j.number;
       $("success").style.display = "block";
       loadState();
     } else if (j.error === "already_registered") {
-      showResult(false, "<span class='big'>Wallet already registered</span><br>This wallet is already on the GTD list as #" + (j.number || "?") + ". One wallet per person.");
+      showResult(false, "<span class='big'>Wallet already registered</span><br>This wallet is already on the " + (j.list || "GTD") + " list as #" + (j.number || "?") + ". One wallet per person.");
     } else if (j.error === "username_taken") {
       showResult(false, "<span class='big'>Username already used</span><br>This X username is already registered with another wallet.");
     } else if (j.error === "quota_full") {
-      showResult(false, "<span class='big'>Registration full</span><br>All " + CONFIG.quota + " spots are taken.");
+      showResult(false, "<span class='big'>Registration full</span><br>All 1,000 spots (500 GTD + 500 FCFS) are taken.");
     } else if (j.error === "tasks_incomplete") {
       showResult(false, "<span class='big'>Tasks not finished</span><br>Complete all 3 tasks above first.");
     } else {
@@ -189,7 +202,7 @@ $("regBtn").addEventListener("click", async () => {
   } catch(e) {
     showResult(false, "<span class='big'>Registration failed</span><br>Network error — please try again.");
   }
-  $("regBtn").disabled = tasksDone() !== 3; $("regBtn").textContent = "Register Now";
+  refreshGate(); $("regBtn").textContent = "Register Now";
 });
 </script>
 </body>
