@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pengu Hoods — Whitelist</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#0b0e13; color:#e8ecf1; font-family:"Optimistic AI VF", system-ui, -apple-system, sans-serif; min-height:100vh; }
+  .wrap { max-width:560px; margin:0 auto; padding:32px 20px 64px; }
+  header { text-align:center; padding:24px 0 8px; }
+  header .logo { font-size:40px; }
+  header h1 { font-size:22px; font-weight:600; letter-spacing:.14em; margin-top:10px; }
+  header p { color:#8b94a3; font-size:13px; letter-spacing:.08em; margin-top:6px; text-transform:uppercase; }
+  .pts-box { text-align:center; margin:28px 0 6px; }
+  .pts-box .label { color:#8b94a3; font-size:11px; letter-spacing:.22em; }
+  .pts-box .num { font-size:64px; font-weight:200; line-height:1.05; }
+  .pts-box .unit { color:#8b94a3; font-size:12px; letter-spacing:.3em; }
+  .pts-box .done { color:#8b94a3; font-size:12px; letter-spacing:.14em; margin-top:8px; }
+  .card { background:#11151d; border:1px solid #1f2632; border-radius:16px; padding:20px; margin-top:22px; }
+  .card h2 { font-size:12px; letter-spacing:.22em; color:#8b94a3; font-weight:600; margin-bottom:14px; }
+  .task { display:flex; align-items:center; gap:14px; padding:13px 0; border-top:1px solid #1a212d; }
+  .task:first-of-type { border-top:none; }
+  .task .info { flex:1; }
+  .task .name { font-size:15px; }
+  .task .req { font-size:11px; color:#e0a83c; letter-spacing:.08em; text-transform:uppercase; }
+  .task .reward { text-align:right; }
+  .task .reward .r { font-size:14px; }
+  .task .reward .p { font-size:10px; color:#8b94a3; letter-spacing:.2em; }
+  .btn { background:#e8ecf1; color:#0b0e13; border:none; border-radius:999px; padding:8px 18px; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; }
+  .btn.ghost { background:transparent; color:#e8ecf1; border:1px solid #2a3342; }
+  .btn.done { background:#1d2b1e; color:#7bc47f; border:1px solid #2c442e; cursor:default; }
+  .btn:disabled { opacity:.45; cursor:not-allowed; }
+  .pass { text-align:center; }
+  .pass .no { font-size:12px; letter-spacing:.26em; color:#8b94a3; }
+  .pass .spot { font-size:26px; font-weight:300; margin:10px 0 4px; }
+  .pass .earned { color:#8b94a3; font-size:12px; letter-spacing:.14em; }
+  label { display:block; font-size:11px; letter-spacing:.2em; color:#8b94a3; margin:16px 0 7px; }
+  input { width:100%; background:#0b0e13; border:1px solid #2a3342; border-radius:10px; padding:12px 14px; color:#e8ecf1; font-size:15px; outline:none; }
+  input:focus { border-color:#4a5a75; }
+  .submit { width:100%; margin-top:20px; padding:13px; font-size:15px; }
+  .note { color:#69727f; font-size:12px; line-height:1.55; margin-top:16px; text-align:center; }
+  .msg { margin-top:14px; font-size:14px; text-align:center; min-height:20px; }
+  .msg.err { color:#e06c5f; } .msg.ok { color:#7bc47f; }
+  .demo { text-align:center; color:#69727f; font-size:11px; letter-spacing:.14em; margin-top:26px; text-transform:uppercase; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">🐧</div>
+    <h1>PENGU HOODS</h1>
+    <p>Whitelist — Mint 2 Dec 2026 · Robinhood Chain</p>
+  </header>
+
+  <div class="pts-box">
+    <div class="label">YOUR PTS</div>
+    <div class="num" id="ptsNum">0</div>
+    <div class="unit">PTS</div>
+    <div class="done" id="doneCount">0 OF 0 TASKS DONE</div>
+  </div>
+
+  <div class="card">
+    <h2>TASKS</h2>
+    <div id="taskList"></div>
+  </div>
+
+  <div class="card pass">
+    <div class="no" id="passNo">ACCESS PASS No. 0000</div>
+    <div class="spot" id="passSpot">Your spot awaits.</div>
+    <div class="earned" id="passEarned">0 PTS EARNED</div>
+
+    <div style="text-align:left">
+      <label for="xuser">X USERNAME</label>
+      <input id="xuser" placeholder="@yourhandle" autocomplete="off">
+      <label for="wallet">WALLET ADDRESS / ERC-20</label>
+      <input id="wallet" placeholder="0x..." autocomplete="off" spellcheck="false">
+    </div>
+    <button class="btn submit" id="submitBtn" disabled>Claim my pass</button>
+    <div class="msg" id="msg"></div>
+    <p class="note">Finish the required tasks, then enter your public address. Bonus tasks unlock after you get your pass. Never share your seed phrase.</p>
+  </div>
+
+  <div class="demo" id="demoNote"></div>
+</div>
+
+<script>
+const CONFIG = {
+  collectionName: "Pengu Hoods",
+  // Paste the Apps Script /exec URL here to save real entries to the sheet.
+  appsScriptUrl: ""
+};
+
+const TASKS = [
+  { id:"follow",  name:"Follow @Ayaosans on X",            pts:100, required:true,  url:"https://x.com/Ayaosans" },
+  { id:"repost",  name:"Repost the mint announcement",     pts:75,  required:true,  url:"https://x.com/Ayaosans" },
+  { id:"like",    name:"Like the mint announcement",       pts:50,  required:false, url:"https://x.com/Ayaosans" },
+  { id:"opensea", name:"Visit the OpenSea collection",     pts:25,  required:false, url:"https://opensea.io/collection/pengu-hoods" }
+];
+
+const state = { done:new Set(), pass:null };
+const $ = id => document.getElementById(id);
+
+function renderTasks(){
+  const list = $("taskList"); list.innerHTML = "";
+  TASKS.forEach(t => {
+    const row = document.createElement("div"); row.className = "task";
+    const done = state.done.has(t.id);
+    row.innerHTML = `
+      <div class="info">
+        <div class="name">${t.name}</div>
+        ${t.required ? '<div class="req">Required</div>' : ''}
+      </div>
+      <div class="reward"><div class="r">${t.pts}</div><div class="p">PTS</div></div>
+      <button class="btn ${done ? 'done' : 'ghost'}" data-task="${t.id}">${done ? 'Done ✓' : 'Open'}</button>`;
+    list.appendChild(row);
+  });
+  list.querySelectorAll("button[data-task]").forEach(b => b.onclick = () => {
+    const t = TASKS.find(x => x.id === b.dataset.task);
+    if (state.done.has(t.id)) return;
+    window.open(t.url, "_blank");
+    state.done.add(t.id); // self-attested demo: opening the task marks it done
+    render();
+  });
+}
+
+function totals(){
+  let pts = 0; TASKS.forEach(t => { if (state.done.has(t.id)) pts += t.pts; });
+  return { pts, done: state.done.size, total: TASKS.length,
+           requiredDone: TASKS.filter(t => t.required).every(t => state.done.has(t.id)) };
+}
+
+function render(){
+  renderTasks();
+  const { pts, done, total, requiredDone } = totals();
+  $("ptsNum").textContent = pts;
+  $("doneCount").textContent = `${done} OF ${total} TASKS DONE`;
+  $("passEarned").textContent = `${pts} PTS EARNED`;
+  $("submitBtn").disabled = !requiredDone || !!state.pass;
+  $("submitBtn").textContent = state.pass ? "Pass claimed" : (requiredDone ? "Claim my pass" : "Finish required tasks first");
+  if (state.pass){
+    $("passNo").textContent = "ACCESS PASS No. " + String(state.pass).padStart(4,"0");
+    $("passSpot").textContent = "Your spot is saved.";
+  }
+  $("demoNote").textContent = CONFIG.appsScriptUrl ? "" : "Preview — submissions go live once the sheet is connected";
+}
+
+$("submitBtn").onclick = async () => {
+  const msg = $("msg"); msg.className = "msg"; msg.textContent = "";
+  const x = $("xuser").value.trim().replace(/^@/,"");
+  const w = $("wallet").value.trim();
+  if (!x){ msg.className = "msg err"; msg.textContent = "Enter your X username first."; return; }
+  if (!/^0x[0-9a-fA-F]{40}$/.test(w)){ msg.className = "msg err"; msg.textContent = "That wallet address doesn't look right."; return; }
+  const { pts } = totals();
+  if (CONFIG.appsScriptUrl){
+    $("submitBtn").disabled = true;
+    try {
+      const res = await fetch(CONFIG.appsScriptUrl, { method:"POST", body: JSON.stringify({ type:"whitelist", xUsername:x, wallet:w, pts, tasks:[...state.done] }) });
+      const data = await res.json();
+      if (data.ok){ state.pass = data.number; msg.className = "msg ok"; msg.textContent = "You're on the list."; }
+      else { msg.className = "msg err"; msg.textContent = data.error || "Something went wrong."; }
+    } catch(e){ msg.className = "msg err"; msg.textContent = "Connection failed — try again."; }
+  } else {
+    let n = parseInt(localStorage.getItem("ph-wl-counter") || "0", 10) + 1;
+    localStorage.setItem("ph-wl-counter", String(n));
+    state.pass = n;
+    msg.className = "msg ok"; msg.textContent = "You're on the list. (preview)";
+  }
+  render();
+};
+
+render();
+</script>
+</body>
+</html>
